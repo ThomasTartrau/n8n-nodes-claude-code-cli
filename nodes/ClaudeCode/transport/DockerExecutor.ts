@@ -137,7 +137,7 @@ export class DockerExecutor implements IClaudeCodeExecutor {
 					return;
 				}
 
-				const exitCode = code ?? 0;
+				const exitCode = code ?? 1;
 
 				if (options.outputFormat === "json") {
 					const parsed = parseJsonOutput(stdout);

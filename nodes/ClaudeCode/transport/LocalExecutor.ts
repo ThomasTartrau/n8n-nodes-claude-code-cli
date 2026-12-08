@@ -57,9 +57,23 @@ export class LocalExecutor implements IClaudeCodeExecutor {
 				stderr += data.toString();
 			});
 
-			proc.on("close", (code: number | null) => {
+			proc.on("close", (code: number | null, signal: string | null) => {
 				const duration = Date.now() - startTime;
-				const exitCode = code ?? 0;
+
+				// A null exit code means the process was killed by a signal
+				// (e.g. the spawn timeout). That is a failure, not a success.
+				if (code === null) {
+					resolve(
+						createErrorResult(
+							`Claude Code was terminated by ${signal ?? "a signal"} (timeout: ${options.timeout ?? 300}s)`,
+							124,
+							duration,
+						),
+					);
+					return;
+				}
+
+				const exitCode = code;
 
 				if (options.outputFormat === "json") {
 					const parsed = parseJsonOutput(stdout);

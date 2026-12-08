@@ -16,6 +16,18 @@ describe("LocalExecutor Integration", () => {
 			});
 		});
 
+		it("should report a timeout as a failure, not a success", () => {
+			const credentials = createLocalTestCredentials();
+			const executor = new LocalExecutor(credentials);
+			const options = createTestOptions("__sleep__:30000", 1);
+
+			return executor.execute(options).then((result) => {
+				expect(result.success).toBe(false);
+				expect(result.exitCode).toBe(124);
+				expect(result.error).toContain("terminated");
+			});
+		}, 10000);
+
 		it("should respect working directory", () => {
 			const credentials = createLocalTestCredentials(undefined, "/var");
 			const executor = new LocalExecutor(credentials);

@@ -262,7 +262,14 @@ export interface StreamUserEvent extends StreamEvent {
  */
 export interface StreamResultEvent extends StreamEvent {
 	type: "result";
-	subtype: "success" | "error" | "error_max_turns";
+	subtype:
+		| "success"
+		| "error"
+		| "error_max_turns"
+		| "error_during_execution"
+		| "error_max_budget_usd"
+		| (string & {});
+	is_error?: boolean;
 	result?: string;
 	session_id?: string;
 	total_cost_usd?: number;
