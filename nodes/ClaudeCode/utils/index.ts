@@ -8,6 +8,7 @@ export {
 	parseJsonOutput,
 	normalizeOutput,
 	createErrorResult,
+	createInterruptedResult,
 	parseStreamJsonOutput,
 	normalizeStreamOutput,
 } from "./outputParser.js";

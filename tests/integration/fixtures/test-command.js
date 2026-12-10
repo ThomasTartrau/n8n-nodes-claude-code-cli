@@ -41,7 +41,27 @@ if (prompt === "__env__") {
 	process.exit(0);
 }
 
-if (prompt.startsWith("__sleep__")) {
+if (prompt === "__kill_self__") {
+	// Killed by a signal we did not send (like the OOM killer would)
+	process.kill(process.pid, "SIGKILL");
+}
+
+if (prompt.startsWith("__partial_then_sleep__")) {
+	// Print the start of a run, then hang until the executor times out
+	if (outputFormat === "stream-json") {
+		console.log(
+			JSON.stringify({
+				type: "system",
+				subtype: "init",
+				session_id: "test-partial-session-789",
+			}),
+		);
+	} else {
+		console.log("partial output");
+	}
+	const ms = parseInt(prompt.split(":")[1], 10) || 100;
+	setTimeout(() => process.exit(0), ms);
+} else if (prompt.startsWith("__sleep__")) {
 	const ms = parseInt(prompt.split(":")[1], 10) || 100;
 	setTimeout(() => process.exit(0), ms);
 } else if (prompt.startsWith("__exit__")) {

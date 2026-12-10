@@ -1,6 +1,7 @@
 import type {
 	ClaudeCodeJsonOutput,
 	ClaudeCodeResult,
+	OutputFormat,
 	StreamEvent,
 	StreamResultEvent,
 } from "../interfaces/index.js";
@@ -143,6 +144,49 @@ export function createErrorResult(
 		duration,
 		error,
 	};
+}
+
+/**
+ * Creates an error result for a run that was stopped before it finished
+ * (timeout or signal), keeping what the CLI printed before it stopped.
+ * With stream-json this keeps the session id from the init event, so the
+ * session can still be resumed.
+ */
+export function createInterruptedResult(
+	error: string,
+	exitCode: number,
+	duration: number,
+	stdout: string,
+	outputFormat: OutputFormat,
+): ClaudeCodeResult {
+	const result = createErrorResult(error, exitCode, duration);
+
+	if (outputFormat === "stream-json") {
+		const { events, result: resultEvent } = parseStreamJsonOutput(stdout);
+		const partial = normalizeStreamOutput(
+			events,
+			resultEvent,
+			exitCode,
+			duration,
+		);
+		return {
+			...result,
+			sessionId: partial.sessionId,
+			output: partial.output,
+			streamEvents: events,
+		};
+	}
+
+	if (outputFormat === "json") {
+		const parsed = parseJsonOutput(stdout);
+		return {
+			...result,
+			sessionId: parsed.session_id || "",
+			output: parsed.result || "",
+		};
+	}
+
+	return { ...result, output: stdout };
 }
 
 /**

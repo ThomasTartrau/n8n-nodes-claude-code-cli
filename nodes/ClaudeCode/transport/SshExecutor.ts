@@ -183,8 +183,10 @@ export class SshExecutor implements IClaudeCodeExecutor {
 								}
 							};
 
-							stream.on("exit", (code: number) => {
-								exitCode = code ?? 0;
+							// ssh2 emits exit(null, signalName) when the remote process
+							// is killed by a signal: that is a failure, not a success.
+							stream.on("exit", (code: number | null) => {
+								exitCode = code ?? 1;
 								handleCompletion();
 							});
 

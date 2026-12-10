@@ -24,9 +24,39 @@ describe("LocalExecutor Integration", () => {
 			return executor.execute(options).then((result) => {
 				expect(result.success).toBe(false);
 				expect(result.exitCode).toBe(124);
-				expect(result.error).toContain("terminated");
+				expect(result.error).toContain("timed out");
 			});
 		}, 10000);
+
+		it("should keep the partial output and session id on timeout", () => {
+			const credentials = createLocalTestCredentials();
+			const executor = new LocalExecutor(credentials);
+			const options = {
+				prompt: "__partial_then_sleep__:30000",
+				outputFormat: "stream-json" as const,
+				timeout: 1,
+			};
+
+			return executor.execute(options).then((result) => {
+				expect(result.success).toBe(false);
+				expect(result.exitCode).toBe(124);
+				expect(result.sessionId).toBe("test-partial-session-789");
+				expect(result.streamEvents?.length).toBeGreaterThan(0);
+			});
+		}, 10000);
+
+		it("should not report a kill by another signal as a timeout", () => {
+			const credentials = createLocalTestCredentials();
+			const executor = new LocalExecutor(credentials);
+			const options = createTestOptions("__kill_self__");
+
+			return executor.execute(options).then((result) => {
+				expect(result.success).toBe(false);
+				expect(result.exitCode).not.toBe(124);
+				expect(result.error).toContain("SIGKILL");
+				expect(result.error).not.toContain("timed out");
+			});
+		});
 
 		it("should respect working directory", () => {
 			const credentials = createLocalTestCredentials(undefined, "/var");
