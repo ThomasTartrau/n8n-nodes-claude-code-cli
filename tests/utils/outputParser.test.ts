@@ -16,6 +16,25 @@ import {
 
 describe("outputParser", () => {
 	describe("parseJsonOutput", () => {
+		it.each([
+			"error_during_execution",
+			"error_max_budget_usd",
+		])("should flag a result event with subtype %s as error", (subtype) => {
+			const result = parseJsonOutput(
+				JSON.stringify({ type: "result", subtype, session_id: "s" }),
+			);
+
+			expect(result.is_error).toBe(true);
+		});
+
+		it("should flag a result event with is_error true as error", () => {
+			const result = parseJsonOutput(
+				JSON.stringify({ type: "result", subtype: "success", is_error: true }),
+			);
+
+			expect(result.is_error).toBe(true);
+		});
+
 		it("should parse valid simple JSON output", () => {
 			const result = parseJsonOutput(validJsonOutputs.simple);
 
@@ -447,6 +466,43 @@ describe("outputParser", () => {
 			expect(normalized.cost).toBe(0.01);
 			expect(normalized.usage?.inputTokens).toBe(100);
 			expect(normalized.usage?.outputTokens).toBe(50);
+		});
+
+		it.each([
+			"error",
+			"error_max_turns",
+			"error_during_execution",
+			"error_max_budget_usd",
+			"error_max_structured_output_retries",
+		])("should mark subtype %s as failure", (subtype) => {
+			const { events, result } = parseStreamJsonOutput(
+				JSON.stringify({ type: "result", subtype, session_id: "s" }),
+			);
+
+			expect(normalizeStreamOutput(events, result, 0, 10).success).toBe(false);
+		});
+
+		it("should mark is_error true as failure even with subtype success", () => {
+			const { events, result } = parseStreamJsonOutput(
+				JSON.stringify({
+					type: "result",
+					subtype: "success",
+					is_error: true,
+					result: "API Error",
+				}),
+			);
+
+			const normalized = normalizeStreamOutput(events, result, 0, 10);
+			expect(normalized.success).toBe(false);
+			expect(normalized.error).toBe("API Error");
+		});
+
+		it("should keep success when is_error is false", () => {
+			const { events, result } = parseStreamJsonOutput(
+				JSON.stringify({ type: "result", subtype: "success", is_error: false }),
+			);
+
+			expect(normalizeStreamOutput(events, result, 0, 10).success).toBe(true);
 		});
 
 		it("should handle missing result event", () => {

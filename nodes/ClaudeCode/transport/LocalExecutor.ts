@@ -10,6 +10,7 @@ import {
 	parseJsonOutput,
 	normalizeOutput,
 	createErrorResult,
+	createInterruptedResult,
 	parseStreamJsonOutput,
 	normalizeStreamOutput,
 } from "../utils/index.js";
@@ -57,9 +58,41 @@ export class LocalExecutor implements IClaudeCodeExecutor {
 				stderr += data.toString();
 			});
 
-			proc.on("close", (code: number | null) => {
+			proc.on("close", (code: number | null, signal: string | null) => {
 				const duration = Date.now() - startTime;
-				const exitCode = code ?? 0;
+
+				// Node sets proc.killed only when it sent the signal itself, which
+				// here is the spawn timeout. Checked before the exit code, since the
+				// CLI may catch SIGTERM and still exit with a code of its own.
+				if (proc.killed) {
+					resolve(
+						createInterruptedResult(
+							`Execution timed out after ${timeoutMs / 1000} seconds`,
+							124,
+							duration,
+							stdout,
+							options.outputFormat,
+						),
+					);
+					return;
+				}
+
+				// A null exit code without our timeout means something else killed
+				// the process (OOM killer, container stop, ...). Still a failure.
+				if (code === null) {
+					resolve(
+						createInterruptedResult(
+							`Claude Code was terminated by ${signal ?? "an unknown signal"}`,
+							1,
+							duration,
+							stdout,
+							options.outputFormat,
+						),
+					);
+					return;
+				}
+
+				const exitCode = code;
 
 				if (options.outputFormat === "json") {
 					const parsed = parseJsonOutput(stdout);

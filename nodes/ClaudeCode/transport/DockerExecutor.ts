@@ -10,6 +10,7 @@ import {
 	parseJsonOutput,
 	normalizeOutput,
 	createErrorResult,
+	createInterruptedResult,
 	parseStreamJsonOutput,
 	normalizeStreamOutput,
 } from "../utils/index.js";
@@ -128,16 +129,18 @@ export class DockerExecutor implements IClaudeCodeExecutor {
 				// Check if process was killed due to timeout
 				if (killed) {
 					resolve(
-						createErrorResult(
-							`Execution timed out after ${options.timeout} seconds`,
+						createInterruptedResult(
+							`Execution timed out after ${timeoutMs / 1000} seconds`,
 							124,
 							duration,
+							stdout,
+							options.outputFormat,
 						),
 					);
 					return;
 				}
 
-				const exitCode = code ?? 0;
+				const exitCode = code ?? 1;
 
 				if (options.outputFormat === "json") {
 					const parsed = parseJsonOutput(stdout);

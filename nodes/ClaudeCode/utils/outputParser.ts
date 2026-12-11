@@ -1,6 +1,7 @@
 import type {
 	ClaudeCodeJsonOutput,
 	ClaudeCodeResult,
+	OutputFormat,
 	StreamEvent,
 	StreamResultEvent,
 } from "../interfaces/index.js";
@@ -17,6 +18,21 @@ function createDefaultOutput(): ClaudeCodeJsonOutput {
 }
 
 /**
+ * A result event is an error when it says so (`is_error`) or when its subtype
+ * is any `error*` value (error_max_turns, error_during_execution,
+ * error_max_budget_usd, ...).
+ */
+function isErrorResult(event: {
+	is_error?: unknown;
+	subtype?: unknown;
+}): boolean {
+	return (
+		event.is_error === true ||
+		(typeof event.subtype === "string" && event.subtype.startsWith("error"))
+	);
+}
+
+/**
  * Converts a stream result event to ClaudeCodeJsonOutput format.
  * Stream events have {type: "result", result, session_id, ...} while
  * json-format output has {session_id, result, is_error, ...}.
@@ -27,7 +43,7 @@ function streamEventToJsonOutput(
 	return {
 		session_id: (event.session_id as string) || "",
 		result: event.result as string | undefined,
-		is_error: event.subtype === "error" || event.subtype === "error_max_turns",
+		is_error: isErrorResult(event),
 		total_cost_usd: event.total_cost_usd as number | undefined,
 		total_duration_ms: event.total_duration_ms as number | undefined,
 		total_duration_api_ms: event.total_duration_api_ms as number | undefined,
@@ -131,6 +147,49 @@ export function createErrorResult(
 }
 
 /**
+ * Creates an error result for a run that was stopped before it finished
+ * (timeout or signal), keeping what the CLI printed before it stopped.
+ * With stream-json this keeps the session id from the init event, so the
+ * session can still be resumed.
+ */
+export function createInterruptedResult(
+	error: string,
+	exitCode: number,
+	duration: number,
+	stdout: string,
+	outputFormat: OutputFormat,
+): ClaudeCodeResult {
+	const result = createErrorResult(error, exitCode, duration);
+
+	if (outputFormat === "stream-json") {
+		const { events, result: resultEvent } = parseStreamJsonOutput(stdout);
+		const partial = normalizeStreamOutput(
+			events,
+			resultEvent,
+			exitCode,
+			duration,
+		);
+		return {
+			...result,
+			sessionId: partial.sessionId,
+			output: partial.output,
+			streamEvents: events,
+		};
+	}
+
+	if (outputFormat === "json") {
+		const parsed = parseJsonOutput(stdout);
+		return {
+			...result,
+			sessionId: parsed.session_id || "",
+			output: parsed.result || "",
+		};
+	}
+
+	return { ...result, output: stdout };
+}
+
+/**
  * Parses NDJSON stream output from Claude Code CLI (stream-json format)
  * Returns array of all events and extracts final result
  */
@@ -179,9 +238,7 @@ export function normalizeStreamOutput(
 	stderr?: string,
 ): ClaudeCodeResult {
 	const success =
-		exitCode === 0 &&
-		resultEvent?.subtype !== "error" &&
-		resultEvent?.subtype !== "error_max_turns";
+		exitCode === 0 && !(resultEvent && isErrorResult(resultEvent));
 
 	let sessionId = "";
 	const initEvent = events.find(
